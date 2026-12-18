@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     ca-certificates \
   && pip3 install --no-cache-dir --break-system-packages yt-dlp \
-  && corepack enable \
+  && npm install -g pnpm \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
