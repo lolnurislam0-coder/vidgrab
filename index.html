@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VidGrab — Скачивание любых видео по ссылке</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">VidGrab</span>
+          <span class="brand-tag">Universal Downloader</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="switch-pill" title="Автоматически отправлять готовый файл в загрузки браузера">
+          <input type="checkbox" id="autoSaveToggle" checked />
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span class="switch-label">Авто-скачивание</span>
+        </label>
+        <div class="status-pill" id="connectionBadge">
+          <span class="status-dot"></span>
+          <span class="status-text">Подключение...</span>
+        </div>
+        <button type="button" id="serverBtn" class="switch-pill" title="Настроить адрес сервера">
+          <span>Сервер</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section id="serverConfigCard" class="server-card glass-panel hidden">
+        <div class="server-card-text">
+          <strong>Подключение к серверу VidGrab</strong>
+          <span>Для работы на GitHub Pages укажите URL запущенного бэкенда (например, <code>http://localhost:3456</code> или адрес на Render/Railway).</span>
+        </div>
+        <form id="serverForm" class="server-form">
+          <input type="url" id="serverUrlInput" placeholder="https://your-vidgrab.onrender.com или http://localhost:3456" spellcheck="false" />
+          <button type="submit" class="btn-sm primary">Подключить</button>
+          <button type="button" id="resetServerBtn" class="btn-sm">Сброс</button>
+        </form>
+      </section>
+
+      <section class="hero-card glass-panel">
+        <div class="hero-header">
+          <h1>Скачайте любое видео <span class="gradient-text">в один клик</span></h1>
+          <p class="hero-subtitle">Вставьте ссылку — загрузка начнётся мгновенно в нужном качестве</p>
+        </div>
+
+        <form id="downloadForm" class="url-form" autocomplete="off">
+          <div class="input-wrapper">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </span>
+            <input
+              type="url"
+              id="urlInput"
+              placeholder="Вставьте ссылку на YouTube, TikTok, Reels, VK или .mp4..."
+              required
+              spellcheck="false"
+            />
+            <button type="button" id="clearBtn" class="icon-ghost-btn hidden" title="Очистить поле" aria-label="Очистить">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+            <button type="button" id="pasteBtn" class="paste-btn" title="Вставить из буфера обмена">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              </svg>
+              <span>Вставить</span>
+            </button>
+          </div>
+
+          <div class="controls-row">
+            <div class="quality-pills" role="radiogroup" aria-label="Качество видео">
+              <button type="button" class="quality-pill active" data-quality="best">
+                <span class="pill-dot"></span>Авто (Лучшее)
+              </button>
+              <button type="button" class="quality-pill" data-quality="1080">1080p</button>
+              <button type="button" class="quality-pill" data-quality="720">720p</button>
+              <button type="button" class="quality-pill" data-quality="480">480p</button>
+              <button type="button" class="quality-pill audio-pill" data-quality="audio">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+                MP3
+              </button>
+            </div>
+
+            <div class="action-buttons">
+              <button type="button" id="inspectBtn" class="btn-secondary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <span>Проверить</span>
+              </button>
+              <button type="submit" id="downloadBtn" class="btn-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12" />
+                  <path d="m7 10 5 5 5-5" />
+                  <path d="M5 20h14" />
+                </svg>
+                <span>Скачать сейчас</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="platforms-strip">
+          <span>Поддерживаются:</span>
+          <span class="platform-chip">YouTube</span>
+          <span class="platform-chip">TikTok</span>
+          <span class="platform-chip">Instagram</span>
+          <span class="platform-chip">VK</span>
+          <span class="platform-chip">Twitter / X</span>
+          <span class="platform-chip">Twitch</span>
+          <span class="platform-chip">Прямые MP4</span>
+          <span class="platform-chip accent">+1000 сайтов</span>
+        </div>
+      </section>
+
+      <section id="previewCard" class="preview-card glass-panel hidden"></section>
+
+      <section class="jobs-section">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2>Загрузки</h2>
+            <span id="jobsCount" class="count-badge">0</span>
+          </div>
+        </div>
+
+        <div id="emptyState" class="empty-state glass-panel">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="14" x="3" y="5" rx="3" />
+              <path d="m10 9 5 3-5 3Z" />
+            </svg>
+          </div>
+          <h3>Пока нет загруженных видео</h3>
+          <p>Вставьте любую ссылку выше и нажмите «Скачать сейчас» — прогресс и готовые файлы появятся здесь.</p>
+        </div>
+
+        <div id="jobsList" class="jobs-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="playerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <h3 id="playerTitle" class="modal-title">Предпросмотр</h3>
+        <button type="button" id="closeModalBtn" class="icon-ghost-btn" aria-label="Закрыть плеер">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="playerBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
