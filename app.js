@@ -28,9 +28,10 @@ if (queryServer) {
   localStorage.setItem(STORAGE_SERVER_KEY, queryServer.replace(/\/+$/, ''));
 }
 
+const isStaticHost = window.location.hostname.endsWith('github.io');
 let apiBase = (localStorage.getItem(STORAGE_SERVER_KEY) || '').replace(/\/+$/, '');
 serverUrlInput.value = apiBase;
-if (window.location.hostname.endsWith('github.io') && !apiBase) {
+if (isStaticHost && !apiBase) {
   serverConfigCard.classList.remove('hidden');
 }
 
@@ -38,7 +39,30 @@ function apiUrl(p) {
   return `${apiBase}${p}`;
 }
 
+let backendConnected = false;
 let sseSource = null;
+
+function isDirectMediaUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return /\.(mp4|webm|mov|m4v|mp3|m4a|ogg)$/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+async function safeFetchJson(url, options) {
+  const res = await fetch(url, options);
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error('Сервер VidGrab не подключён. Укажите адрес работающего сервера в панели «Сервер».');
+  }
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Ошибка запроса к серверу');
+  }
+  return data;
+}
 let selectedQuality = 'best';
 let inspectedInfo = null;
 let inspectedUrl = '';
@@ -205,13 +229,29 @@ inspectBtn.addEventListener('click', async () => {
   inspectBtn.innerHTML = '<span class="spinner"></span><span>Анализ...</span>';
 
   try {
-    const res = await fetch(apiUrl('/api/info'), {
+    if (!backendConnected && isStaticHost && !apiBase) {
+      serverConfigCard.classList.remove('hidden');
+      if (isDirectMediaUrl(url)) {
+        const ext = new URL(url).pathname.split('.').pop()?.toLowerCase() || 'mp4';
+        const info = {
+          title: decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Видео'),
+          uploader: new URL(url).hostname,
+          extractor: 'Прямая ссылка',
+          formats: [{ formatId: 'direct', label: ext.toUpperCase(), ext, size: 0 }]
+        };
+        inspectedInfo = info;
+        inspectedUrl = url;
+        renderPreview(info, url);
+        return;
+      }
+      throw new Error('Для анализа ссылок с YouTube/TikTok/Instagram подключите сервер VidGrab в панели выше.');
+    }
+
+    const data = await safeFetchJson(apiUrl('/api/info'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Не удалось получить информацию');
     inspectedInfo = data;
     inspectedUrl = url;
     renderPreview(data, url);
@@ -227,13 +267,49 @@ async function startDownload(url, quality, formatId = null, meta = null) {
   if (!url) return;
   downloadBtn.disabled = true;
   try {
-    const res = await fetch(apiUrl('/api/download'), {
+    if (!backendConnected && isStaticHost && !apiBase) {
+      if (isDirectMediaUrl(url)) {
+        const parsed = new URL(url);
+        const ext = parsed.pathname.split('.').pop()?.toLowerCase() || 'mp4';
+        const title = decodeURIComponent(parsed.pathname.split('/').pop() || 'video').replace(/\.[^.]+$/, '');
+        const job = {
+          id: `direct-${Date.now()}`,
+          url,
+          quality,
+          status: 'completed',
+          stage: 'Прямая ссылка',
+          progress: 100,
+          title,
+          uploader: parsed.hostname,
+          extractor: 'Прямая ссылка',
+          ext,
+          directUrl: url,
+          createdAt: Date.now()
+        };
+        jobsMap.set(job.id, job);
+        renderJobs();
+        showToast('Готово (прямая ссылка)', 'success');
+        if (autoSaveToggle.checked) {
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${title}.${ext}`;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        }
+        return;
+      }
+      serverConfigCard.classList.remove('hidden');
+      throw new Error('Подключите сервер VidGrab (нажмите «Задеплоить на Render» или укажите URL сервера выше).');
+    }
+
+    const job = await safeFetchJson(apiUrl('/api/download'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, quality, formatId, meta })
     });
-    const job = await res.json();
-    if (!res.ok) throw new Error(job.error || 'Не удалось начать скачивание');
 
     sessionJobIds.add(job.id);
     jobsMap.set(job.id, job);
@@ -264,7 +340,7 @@ function qualityLabel(q) {
 
 function openPlayer(job) {
   playerTitle.textContent = job.title || 'Предпросмотр';
-  const streamUrl = apiUrl(`/api/files/${encodeURIComponent(job.id)}/stream`);
+  const streamUrl = job.directUrl || apiUrl(`/api/files/${encodeURIComponent(job.id)}/stream`);
   if (job.ext === 'mp3' || job.quality === 'audio') {
     playerBody.innerHTML = `<audio controls autoplay src="${streamUrl}"></audio>`;
   } else {
@@ -338,8 +414,9 @@ function renderJobs() {
       if (isActive) {
         actionsHtml = `<button type="button" class="btn-sm danger" data-action="cancel" data-id="${escapeHtml(job.id)}">Отмена</button>`;
       } else if (isCompleted) {
+        const downloadHref = job.directUrl || apiUrl(`/api/files/${encodeURIComponent(job.id)}/download`);
         actionsHtml = `
-          <a class="btn-sm primary" href="${escapeHtml(apiUrl(`/api/files/${encodeURIComponent(job.id)}/download`))}" download>
+          <a class="btn-sm primary" href="${escapeHtml(downloadHref)}" download ${job.directUrl ? 'target="_blank" rel="noopener noreferrer"' : ''}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
             Сохранить файл
           </a>
@@ -392,7 +469,9 @@ jobsList.addEventListener('click', async (e) => {
     await fetch(apiUrl(`/api/jobs/${encodeURIComponent(id)}/cancel`), { method: 'POST' });
     showToast('Загрузка отменена', 'info');
   } else if (action === 'delete') {
-    await fetch(apiUrl(`/api/files/${encodeURIComponent(id)}`), { method: 'DELETE' });
+    if (!job.directUrl) {
+      await fetch(apiUrl(`/api/files/${encodeURIComponent(id)}`), { method: 'DELETE' });
+    }
     jobsMap.delete(id);
     renderJobs();
   } else if (action === 'retry') {
@@ -426,23 +505,37 @@ resetServerBtn.addEventListener('click', () => {
 });
 
 function connectSSE() {
-  if (sseSource) sseSource.close();
+  if (sseSource) {
+    sseSource.close();
+    sseSource = null;
+  }
+
+  if (isStaticHost && !apiBase) {
+    backendConnected = false;
+    connectionBadge.classList.remove('online');
+    connectionBadge.querySelector('.status-text').textContent = 'Нужен сервер';
+    serverConfigCard.classList.remove('hidden');
+    return;
+  }
+
   const es = new EventSource(apiUrl('/api/events'));
   sseSource = es;
 
   es.onopen = () => {
+    backendConnected = true;
     connectionBadge.classList.add('online');
     connectionBadge.querySelector('.status-text').textContent = 'Готов к работе';
-    if (window.location.hostname.endsWith('github.io')) {
+    if (isStaticHost) {
       serverConfigCard.classList.add('hidden');
     }
   };
 
   es.onerror = () => {
+    backendConnected = false;
     connectionBadge.classList.remove('online');
     connectionBadge.querySelector('.status-text').textContent =
-      window.location.hostname.endsWith('github.io') && !apiBase ? 'Нужен сервер' : 'Переподключение...';
-    if (window.location.hostname.endsWith('github.io')) {
+      isStaticHost && !apiBase ? 'Нужен сервер' : 'Переподключение...';
+    if (isStaticHost) {
       serverConfigCard.classList.remove('hidden');
     }
   };
